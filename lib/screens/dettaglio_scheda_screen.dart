@@ -721,14 +721,6 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
-                tooltip: 'Training mode',
-                onPressed: _apriTrainingMode,
-                icon: const Icon(Icons.play_circle_outline, size: 16, color: Colors.deepOrangeAccent),
-              ),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                 tooltip: 'Calcola dischi',
                 onPressed: _apriCalcolatoreDischi,
                 icon: const Icon(Icons.calculate, size: 16, color: Colors.white70),
@@ -775,6 +767,18 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
       body: Column(
         children: [
           _buildSchedaHeaderCompatto(),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                style: ElevatedButton.styleFrom(backgroundColor: Colors.deepOrange, foregroundColor: Colors.white),
+                onPressed: _apriTrainingMode,
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Training mode', style: TextStyle(fontWeight: FontWeight.bold)),
+              ),
+            ),
+          ),
           _buildSoloStretchingSection(),
           Expanded(
             child: ReorderableListView(
