@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
-import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/scheda.dart';
+import '../services/libreria_coach.dart';
 import 'crea_scheda.dart';
 
 class LibreriaSchedeScreen extends StatefulWidget {
@@ -14,9 +12,11 @@ class LibreriaSchedeScreen extends StatefulWidget {
 }
 
 class _LibreriaSchedeScreenState extends State<LibreriaSchedeScreen> {
-  List<dynamic> libreriaLocale = []; 
+  final LibreriaCoach _libreria = LibreriaCoach.instance;
   bool _isLoading = true;
   final User? currentUser = FirebaseAuth.instance.currentUser;
+
+  List<Scheda> get libreriaLocale => _libreria.schede;
 
   @override
   void initState() {
@@ -26,23 +26,14 @@ class _LibreriaSchedeScreenState extends State<LibreriaSchedeScreen> {
 
   // 👇 1. CARICA VELOCEMENTE DAL LOCALE
   Future<void> _caricaSchedeInMemoria() async {
-    final prefs = await SharedPreferences.getInstance();
-    final String? datiSalvati = prefs.getString('schede_salvate');
-
-    if (mounted) {
-      setState(() {
-        if (datiSalvati != null) {
-          libreriaLocale = jsonDecode(datiSalvati);
-        }
-        _isLoading = false;
-      });
-    }
+    await _libreria.carica();
+    if (mounted) setState(() => _isLoading = false);
   }
 
   // 👇 2. SINCRONIZZAZIONE LOCALE <--> CLOUD
   Future<void> _sincronizzaCloud({bool silenzioso = false}) async {
     if (currentUser == null) return;
-    
+
     if (!silenzioso) {
       showDialog(
         context: context, 
@@ -52,29 +43,9 @@ class _LibreriaSchedeScreenState extends State<LibreriaSchedeScreen> {
     }
 
     try {
-      final collectionRef = FirebaseFirestore.instance
-          .collection('libreria_coach')
-          .doc(currentUser!.uid)
-          .collection('schede');
-
-      // FASE A: Aggiorniamo Firebase con i dati locali
-      for (var scheda in libreriaLocale) {
-        String nome = scheda['nome'] ?? 'Senza Nome';
-        await collectionRef.doc(nome).set(scheda, SetOptions(merge: true));
-      }
-
-      // FASE B: Scarichiamo le ultime novità dal Cloud
-      final snapshot = await collectionRef.get();
-      List<dynamic> schedeCloud = snapshot.docs.map((doc) => doc.data()).toList();
-
-      // FASE C: Aggiorniamo la memoria locale
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('schede_salvate', jsonEncode(schedeCloud));
-
+      await _libreria.sincronizza();
       if (mounted) {
-        setState(() {
-          libreriaLocale = schedeCloud;
-        });
+        setState(() {});
         if (!silenzioso) {
           Navigator.pop(context); // Chiude la rotella
           ScaffoldMessenger.of(context).showSnackBar(
@@ -95,31 +66,18 @@ class _LibreriaSchedeScreenState extends State<LibreriaSchedeScreen> {
   // 👇 3. ELIMINA DA LOCALE E DA CLOUD
   Future<void> _eliminaScheda(int index) async {
     if (currentUser == null) return;
-    
-    var schedaDaEliminare = libreriaLocale[index];
-    String nomeScheda = schedaDaEliminare['nome'] ?? 'Senza Nome';
-
-    setState(() {
-      libreriaLocale.removeAt(index);
-    });
-    
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString('schede_salvate', jsonEncode(libreriaLocale));
-    
-    try {
-      await FirebaseFirestore.instance
-          .collection('libreria_coach')
-          .doc(currentUser!.uid)
-          .collection('schede')
-          .doc(nomeScheda)
-          .delete();
-          
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Scheda eliminata 🗑️')));
-      }
-    } catch (e) {
-      debugPrint("Errore eliminazione cloud: $e");
+    final future = _libreria.elimina(libreriaLocale[index]);
+    setState(() {});
+    await future;
+    if (mounted) {
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Scheda eliminata 🗑️')));
     }
+  }
+
+  Future<void> _salva(Scheda scheda) async {
+    await _libreria.salva(scheda);
+    if (mounted) setState(() {});
   }
 
   @override
@@ -148,13 +106,7 @@ class _LibreriaSchedeScreenState extends State<LibreriaSchedeScreen> {
           );
           
           if (nuovaScheda != null && nuovaScheda is Scheda) {
-            setState(() { 
-              libreriaLocale.add(nuovaScheda.toJson()); 
-            });
-            final prefs = await SharedPreferences.getInstance();
-            await prefs.setString('schede_salvate', jsonEncode(libreriaLocale));
-            
-            _sincronizzaCloud(silenzioso: true);
+            await _salva(nuovaScheda);
           }
         },
       ),
@@ -173,10 +125,10 @@ class _LibreriaSchedeScreenState extends State<LibreriaSchedeScreen> {
                 padding: const EdgeInsets.only(bottom: 80),
                 itemCount: libreriaLocale.length,
                 itemBuilder: (context, index) {
-                  var schedaJson = libreriaLocale[index];
-                  String nomeScheda = schedaJson['nome'] ?? 'Scheda Senza Nome';
-                  String categoria = schedaJson['categoria'] ?? 'Senza categoria';
-                  int numeroEsercizi = (schedaJson['esercizi'] as List?)?.length ?? 0;
+                  final scheda = libreriaLocale[index];
+                  String nomeScheda = scheda.nome;
+                  String categoria = scheda.categoria;
+                  int numeroEsercizi = scheda.esercizi.length;
 
                   return Card(
                     margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -198,7 +150,7 @@ class _LibreriaSchedeScreenState extends State<LibreriaSchedeScreen> {
                       ),
                       onTap: () async {
                         // 👇 MODIFICA SCHEDA ESISTENTE
-                        Scheda schedaOriginale = Scheda.fromJson(schedaJson);
+                        Scheda schedaOriginale = scheda;
 
                         final schedaModificata = await Navigator.push(
                           context,
@@ -209,14 +161,7 @@ class _LibreriaSchedeScreenState extends State<LibreriaSchedeScreen> {
 
                         if (schedaModificata != null && schedaModificata is Scheda) {
                           if (!mounted) return;
-                          setState(() {
-                            libreriaLocale[index] = schedaModificata.toJson();
-                          });
-                          
-                          final prefs = await SharedPreferences.getInstance();
-                          await prefs.setString('schede_salvate', jsonEncode(libreriaLocale));
-                          
-                          _sincronizzaCloud(silenzioso: true);
+                          await _salva(schedaModificata);
                         }
                       },
                     ),

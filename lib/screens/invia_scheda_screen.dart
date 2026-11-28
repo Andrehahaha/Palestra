@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/scheda.dart';
+import '../services/libreria_coach.dart';
 
 class InviaSchedaScreen extends StatefulWidget {
   final String atletaId;
@@ -28,39 +27,16 @@ class _InviaSchedaScreenState extends State<InviaSchedaScreen> {
 
   // Leggiamo le schede che il coach ha già salvato in memoria
   Future<void> _caricaLibreria() async {
-    final prefs = await SharedPreferences.getInstance();
-    final String? datiSalvati = prefs.getString('schede_salvate');
-
-    List<Map<String, dynamic>> schedeCompatibili = [];
-    if (datiSalvati != null) {
-      final decoded = jsonDecode(datiSalvati);
-      if (decoded is List) {
-        schedeCompatibili = decoded
-            .whereType<Map>()
-            .map((raw) => Scheda.fromJson(Map<String, dynamic>.from(raw)).toJson())
-            .toList();
-      }
-    }
-
-    if (schedeCompatibili.isEmpty && currentUser != null) {
+    final libreria = LibreriaCoach.instance;
+    await libreria.carica();
+    if (libreria.schede.isEmpty && currentUser != null) {
       try {
-        final snapshot = await FirebaseFirestore.instance
-            .collection('libreria_coach')
-            .doc(currentUser!.uid)
-            .collection('schede')
-            .get();
-
-        schedeCompatibili = snapshot.docs
-            .map((doc) => Scheda.fromJson(doc.data()).toJson())
-            .toList();
-
-        if (schedeCompatibili.isNotEmpty) {
-          await prefs.setString('schede_salvate', jsonEncode(schedeCompatibili));
-        }
+        await libreria.sincronizza();
       } catch (_) {
         // Manteniamo fallback silenzioso per non bloccare la UI.
       }
     }
+    final schedeCompatibili = libreria.schede.map((s) => s.toJson()).toList();
 
     if (mounted) {
       setState(() {

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'dart:convert';
 import '../models/scheda.dart';
+import '../services/libreria_coach.dart';
 
 class SelezionaSchedaLibreria extends StatefulWidget {
   const SelezionaSchedaLibreria({super.key});
@@ -22,14 +21,12 @@ class _SelezionaSchedaLibreriaState extends State<SelezionaSchedaLibreria> {
 
   // Peschiamo le schede salvate in locale dal Coach
   Future<void> _caricaLibreria() async {
-    final prefs = await SharedPreferences.getInstance();
-    final String? dati = prefs.getString('schede_salvate');
-    if (dati != null) {
-      setState(() {
-        _schedeSalvate = (jsonDecode(dati) as List).map((e) => Scheda.fromJson(e)).toList();
-      });
-    }
-    setState(() { _isLoading = false; });
+    await LibreriaCoach.instance.carica();
+    if (!mounted) return;
+    setState(() {
+      _schedeSalvate = List.of(LibreriaCoach.instance.schede);
+      _isLoading = false;
+    });
   }
 
   @override

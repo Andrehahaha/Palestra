@@ -3,7 +3,13 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import 'firebase_options.dart';
+import 'services/archivio_atleta.dart';
+import 'services/libreria_coach.dart';
+import 'services/proprietario_dati.dart';
+import 'services/uscita.dart';
 
 // 👇 Import delle tue nuove schermate belle in ordine!
 import 'screens/login_screen.dart';
@@ -160,7 +166,7 @@ class AuthWrapper extends StatelessWidget {
           );
         }
         if (snapshot.hasData) {
-          return const RoleController();
+          return RoleController(key: ValueKey(snapshot.data!.uid));
         }
         return const LoginScreen();
       },
@@ -168,16 +174,41 @@ class AuthWrapper extends StatelessWidget {
   }
 }
 
-class RoleController extends StatelessWidget {
+class RoleController extends StatefulWidget {
   const RoleController({super.key});
+
+  @override
+  State<RoleController> createState() => _RoleControllerState();
+}
+
+class _RoleControllerState extends State<RoleController> {
+  Future<DocumentSnapshot>? _profilo;
+
+  @override
+  void initState() {
+    super.initState();
+    final user = FirebaseAuth.instance.currentUser;
+    if (user != null) _profilo = _prepara(user.uid);
+  }
+
+  /// I dati sul telefono sono di un account solo: se erano di un altro si
+  /// scartano prima di aprire le schermate. Poi si legge il profilo.
+  Future<DocumentSnapshot> _prepara(String uid) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (await ProprietarioDati.preparaPer(uid, prefs)) {
+      ArchivioAtleta.instance.reimposta();
+      LibreriaCoach.instance.reimposta();
+    }
+    return FirebaseFirestore.instance.collection('users').doc(uid).get();
+  }
 
   @override
   Widget build(BuildContext context) {
     final User? user = FirebaseAuth.instance.currentUser;
-    if (user == null) return const LoginScreen();
+    if (user == null || _profilo == null) return const LoginScreen();
 
     return FutureBuilder<DocumentSnapshot>(
-      future: FirebaseFirestore.instance.collection('users').doc(user.uid).get(),
+      future: _profilo,
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(body: Center(child: CircularProgressIndicator(color: Colors.deepOrange)));
@@ -195,7 +226,7 @@ class RoleController extends StatelessWidget {
                     style: ElevatedButton.styleFrom(backgroundColor: Colors.deepOrange, foregroundColor: Colors.white),
                     icon: const Icon(Icons.logout),
                     label: const Text('Esci e riprova'),
-                    onPressed: () async { await FirebaseAuth.instance.signOut(); },
+                    onPressed: () async { await Uscita.esci(); },
                   )
                 ],
               ),

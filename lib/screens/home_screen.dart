@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:firebase_auth/firebase_auth.dart';
+import '../services/uscita.dart';
 
 import '../models/allenamento.dart';
 import '../services/api_esercizi.dart';
@@ -268,7 +268,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ],
                 ),
               ) ?? false;
-              if (confermato) await FirebaseAuth.instance.signOut();
+              if (confermato) await Uscita.esci();
             },
           ),
         ],
