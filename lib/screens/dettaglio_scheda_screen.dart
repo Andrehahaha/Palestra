@@ -171,6 +171,10 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
         attuale: widget.scheda.esercizi,
       ),
     );
+    if (kDebugMode) {
+      debugPrint('[WEEK] passo=${passo.runtimeType} id=${widget.scheda.id} programma=${widget.scheda.programma?.keys.toList()} '
+          'w1=${widget.scheda.esercizi.map((e) => '${e.workingSet}x${e.note == null ? '' : '+nota'}').join(',')}');
+    }
     if (passo is UsaProgramma) {
       // Le regole di progressione restano sugli esercizi con lo stesso nome.
       final regole = {for (final e in widget.scheda.esercizi) e.nome: e.progressione};
