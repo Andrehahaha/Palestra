@@ -16,6 +16,7 @@ import 'settimana_successiva_screen.dart';
 import '../services/api_esercizi.dart';
 import '../services/sessioni_allenamento.dart';
 import '../services/programma_settimane.dart';
+import '../services/bozza_workout.dart';
 import '../services/recupero.dart';
 import '../services/stretching_scheda.dart';
 import '../services/archivio_atleta.dart';
@@ -43,7 +44,6 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
   bool _compactMode = false;
   bool _showOnlyIncomplete = false;
 
-  String get _bozzaKey => 'workout_bozza_${widget.scheda.nome}';
 
   String get _schedaWeekHistoryKey {
     return widget.scheda.id;
@@ -258,10 +258,10 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
         }
       }
 
-      final bozzaJson = prefs.getString(_bozzaKey);
+      final bozzaJson = await BozzaWorkout.leggi(prefs, id: widget.scheda.id, nome: widget.scheda.nome);
       if (bozzaJson == null || !mounted) {
         if (kDebugMode) {
-          debugPrint('[WEEK] nessuna bozza trovata per key=$_bozzaKey');
+          debugPrint('[WEEK] nessuna bozza trovata per scheda=${widget.scheda.id}');
         }
         if (_weekSnapshots.isNotEmpty) {
           final latestWeek = _weekSnapshots.keys.reduce(max);
@@ -276,16 +276,6 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
 
       final decoded = jsonDecode(bozzaJson);
       if (decoded is! Map<String, dynamic>) return;
-      // La bozza è salvata per nome: se è di un'altra scheda con lo stesso nome
-      // (es. un import precedente eliminato) non va usata.
-      final idBozza = (decoded['scheda'] as Map?)?['id']?.toString();
-      if (idBozza != null && idBozza != widget.scheda.id) {
-        if (kDebugMode) {
-          debugPrint("[WEEK] bozza di un'altra scheda ignorata: bozza=$idBozza, scheda=${widget.scheda.id}");
-        }
-        _snapshotCurrentWeek();
-        return;
-      }
 
       final uiRaw = decoded['ui'];
       if (uiRaw is Map) {
@@ -343,9 +333,10 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
           _weekSnapshots.map((k, v) => MapEntry(k.toString(), v));
       await _archivio.salvaWeekHistory();
 
-      await prefs.setString(
-        _bozzaKey,
-        jsonEncode({
+      await BozzaWorkout.salva(
+        prefs,
+        id: widget.scheda.id,
+        json: jsonEncode({
           'scheda': widget.scheda.toJson(),
           'weekHistory': _weekSnapshots.map((k, v) => MapEntry(k.toString(), v)),
           'ui': {
@@ -363,7 +354,7 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
   Future<void> _pulisciBozzaWorkout() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.remove(_bozzaKey);
+      await BozzaWorkout.elimina(prefs, id: widget.scheda.id, nome: widget.scheda.nome);
     } catch (e) {
       debugPrint('Errore pulizia bozza workout: $e');
     }
