@@ -41,6 +41,13 @@ class Scheda {
             ? _newId('$nome|$livello|$categoria')
             : id;
 
+  /// Id nuovo, mai usato prima su questo telefono.
+  static String nuovoId() => _newId();
+
+  /// Una scheda che entra nell'app da fuori (import, coach, copia): id nuovo,
+  /// così non eredita settimane e bozza di una scheda con lo stesso contenuto.
+  factory Scheda.arrivata(Map<String, dynamic> json) => Scheda.fromJson({...json, 'id': nuovoId()});
+
   static String _newId([String seed = '']) {
     _idCounter += 1;
     final ts = DateTime.now().microsecondsSinceEpoch;

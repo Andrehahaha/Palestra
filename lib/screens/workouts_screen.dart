@@ -155,7 +155,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
         final data = doc.data();
         bool giaPresente = mieSchede.any((s) => s.nome == data['nome']);
         if (!giaPresente) {
-          final schedaDalCoach = _applicaFallbackPrSuSchedaCoach(Scheda.fromJson(data), prs);
+          final schedaDalCoach = _applicaFallbackPrSuSchedaCoach(Scheda.arrivata(data), prs);
           schedaDalCoach.categoria = 'Dal Coach 🐯'; 
           _updateState(() {
             mieSchede.add(schedaDalCoach);
@@ -420,9 +420,7 @@ class _WorkoutsScreenState extends State<WorkoutsScreen> {
     final Map<String, dynamic> jsonCopia = schedaOriginale.toJson();
     jsonCopia['nome'] = '${schedaOriginale.nome} (Copia)';
     // Id nuovo: altrimenti la copia condivide lo storico settimane dell'originale.
-    jsonCopia['id'] = 'sch_${DateTime.now().microsecondsSinceEpoch}';
-
-    final Scheda nuovaScheda = Scheda.fromJson(jsonCopia);
+    final Scheda nuovaScheda = Scheda.arrivata(jsonCopia);
 
     _updateState(() {
       mieSchede.add(nuovaScheda);
