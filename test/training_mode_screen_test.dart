@@ -64,4 +64,26 @@ void main() {
     expect(find.text('Allenamento finito'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('correggere una serie fatta durante il recupero: niente recupero nuovo', (tester) async {
+    scheda = Scheda(nome: 'Upper', livello: 'Base', id: 'sch_t', esercizi: [_es('Panca piana', 2)]);
+    await tester.pumpWidget(MaterialApp(
+      home: TrainingModeScreen(scheda: scheda, precedente: (_, _) => null, onModifica: () {}),
+    ));
+    await tester.enterText(find.byKey(const ValueKey('training_peso')), '80');
+    await tester.tap(find.text('Serie fatta'));
+    await tester.pump();
+    expect(find.text('Recupero 1:30'), findsOneWidget);
+
+    await tester.tap(find.textContaining('80 kg'));
+    await tester.pump();
+    expect((tester.widget(find.byKey(const ValueKey('training_peso'))) as TextField).controller!.text, '80');
+    await tester.enterText(find.byKey(const ValueKey('training_peso')), '85');
+    await tester.tap(find.text('Serie fatta'));
+    await tester.pump();
+    expect(scheda.esercizi[0].serieAttive[0].peso, '85');
+    expect(scheda.esercizi[0].serieAttive[1].isCompletata, isFalse);
+    expect(find.textContaining('Recupero'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

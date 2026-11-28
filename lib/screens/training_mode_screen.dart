@@ -58,7 +58,9 @@ class _TrainingModeScreenState extends State<TrainingModeScreen> {
     _pos = p;
     if (p == null) return;
     final es = _scheda.esercizi[p.esercizio];
-    final v = TrainingMode.valoriIniziali(es.serieAttive[p.serie], widget.precedente(es.nome, p.serie));
+    final serie = es.serieAttive[p.serie];
+    // Una serie già fatta si corregge partendo dai suoi valori.
+    final v = TrainingMode.valoriIniziali(serie, serie.isCompletata ? null : widget.precedente(es.nome, p.serie));
     _peso.text = v.peso;
     _reps.text = v.reps;
   }
@@ -67,7 +69,8 @@ class _TrainingModeScreenState extends State<TrainingModeScreen> {
     final p = _pos;
     if (p == null) return;
     final es = _scheda.esercizi[p.esercizio];
-    final secondi = TrainingMode.recupero(es, es.serieAttive[p.serie]);
+    final correzione = es.serieAttive[p.serie].isCompletata;
+    final secondi = correzione ? 0 : TrainingMode.recupero(es, es.serieAttive[p.serie]);
     final dopo = TrainingMode.segnaFatta(_scheda, p, peso: _peso.text.trim(), reps: _reps.text.trim());
     widget.onModifica();
     _vibra(50);
@@ -113,7 +116,7 @@ class _TrainingModeScreenState extends State<TrainingModeScreen> {
 
   Future<void> _vibra(int ms) async {
     try {
-      if (await Vibration.hasVibrator() == true) Vibration.vibrate(duration: ms, amplitude: 255);
+      if (await Vibration.hasVibrator() == true) await Vibration.vibrate(duration: ms, amplitude: 255);
     } catch (_) {
       // Nessun vibratore (o test): si va avanti.
     }
@@ -156,7 +159,8 @@ class _TrainingModeScreenState extends State<TrainingModeScreen> {
   Widget _esercizio(Posizione p) {
     final es = _scheda.esercizi[p.esercizio];
     final dopo = _prossimoEsercizio(p.esercizio);
-    final inRecupero = _fineRecupero != null;
+    // Durante una correzione il bottone salva; il recupero continua.
+    final inRecupero = _fineRecupero != null && !es.serieAttive[p.serie].isCompletata;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [

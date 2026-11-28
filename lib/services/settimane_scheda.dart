@@ -209,6 +209,8 @@ class SettimaneScheda {
       final prefs = await SharedPreferences.getInstance();
       _archivio.weekHistory[scheda.id] = _snapshotJson();
       await _archivio.salvaWeekHistory();
+      // termina può essere arrivato mentre questo salvataggio era in corso.
+      if (_terminato) return;
       await BozzaWorkout.salva(
         prefs,
         id: scheda.id,

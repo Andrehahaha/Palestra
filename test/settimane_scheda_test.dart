@@ -216,6 +216,16 @@ void main() {
     expect((archivio.weekHistory['sch_t'] as Map).keys, ['1']);
   });
 
+  test('salvataggio già partito quando arriva termina: la bozza resta cancellata', () async {
+    final s = _scheda();
+    final m = modulo(s);
+    await m.apri();
+    final inCorso = m.salva();
+    await m.termina();
+    await inCorso;
+    expect((await _prefs()).getString('workout_bozza_id:sch_t'), isNull);
+  });
+
   test('precedente: valori della sessione più recente', () async {
     Allenamento sessione(DateTime d, String peso) => Allenamento(
           data: d,
