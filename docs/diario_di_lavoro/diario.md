@@ -169,3 +169,22 @@ allenamento. La schermata tiene solo i bottoni, i dialoghi e i messaggi.
 riscriveva la bozza appena cancellata: all'apertura successiva l'allenamento
 finito tornava come se fosse in corso. Ora, finito l'allenamento, il modulo
 non salva più la bozza.
+
+## 28 novembre 2026 — Training mode
+
+In palestra la scheda mostra troppe cose insieme. Il training mode fa vedere
+un esercizio alla volta: la serie da fare in grande, le altre in piccolo, la
+nota, il bottone "Serie fatta" e il nome dell'esercizio dopo. Si apre dal
+bottone ▶ nell'intestazione della scheda.
+
+**Come funziona.**
+- Peso e ripetizioni partono da quelli dell'ultima volta; vuoti se non ci sono.
+- Dopo "Serie fatta" il bottone mostra il recupero; toccarlo lo salta.
+- Finito un esercizio si passa da soli al successivo.
+- Toccando una serie già fatta la si riapre per correggerla.
+- Lavora sulla stessa scheda della lista: bozza, storico e "termina" vedono
+  le stesse serie.
+
+**Scelta.** A fine recupero suono e vibrazione suonano tre volte e si
+fermano, invece di continuare finché non si chiude: il bottone deve tornare
+subito "Serie fatta".

@@ -9,6 +9,7 @@ import '../models/esercizio.dart';
 import '../models/serie.dart';
 import 'crea_esercizio.dart';
 import 'settimana_successiva_screen.dart';
+import 'training_mode_screen.dart';
 import '../services/api_esercizi.dart';
 import '../services/sessioni_allenamento.dart';
 import '../services/settimane_scheda.dart';
@@ -35,6 +36,7 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
   List<Map<String, dynamic>> _databaseEsercizi = [];
   late final SettimaneScheda _settimane = SettimaneScheda(widget.scheda, storico: widget.storico);
   final Set<String> _collapsedExercises = <String>{};
+  int _versioneCampi = 0;
 
   bool get _compactMode => _settimane.compatta;
   set _compactMode(bool v) => _settimane.compatta = v;
@@ -100,6 +102,21 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
   }
 
   void _scheduleBozzaSave() => _settimane.modificata();
+
+  Future<void> _apriTrainingMode() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => TrainingModeScreen(
+          scheda: widget.scheda,
+          precedente: _settimane.precedente,
+          onModifica: _scheduleBozzaSave,
+        ),
+      ),
+    );
+    // I campi della lista rileggono i valori scritti nel training mode.
+    if (mounted) setState(() => _versioneCampi++);
+  }
 
   Future<void> _apriSettimane() async {
     await _settimane.apri();
@@ -704,6 +721,14 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+                tooltip: 'Training mode',
+                onPressed: _apriTrainingMode,
+                icon: const Icon(Icons.play_circle_outline, size: 16, color: Colors.deepOrangeAccent),
+              ),
+              IconButton(
+                visualDensity: VisualDensity.compact,
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
                 tooltip: 'Calcola dischi',
                 onPressed: _apriCalcolatoreDischi,
                 icon: const Icon(Icons.calculate, size: 16, color: Colors.white70),
@@ -1065,7 +1090,7 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
                             children: [
                               SizedBox(width: 30, child: Text('${sIdx + 1}º', style: const TextStyle(color: Colors.grey, fontSize: 12))),
                               Expanded(flex: 3, child: TextFormField(
-                                key: ValueKey('peso_${esercizio.nome}_$sIdx'),
+                                key: ValueKey('peso_${esercizio.nome}_${sIdx}_$_versioneCampi'),
                                 initialValue: serie.peso,
                                 keyboardType: TextInputType.number,
                                 decoration: InputDecoration(
@@ -1082,7 +1107,7 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
                                 },
                               )),
                               Expanded(flex: 3, child: TextFormField(
-                                key: ValueKey('reps_${esercizio.nome}_$sIdx'),
+                                key: ValueKey('reps_${esercizio.nome}_${sIdx}_$_versioneCampi'),
                                 initialValue: serie.ripetizioniFatte,
                                 keyboardType: TextInputType.number,
                                 decoration: InputDecoration(
@@ -1097,7 +1122,7 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
                                 },
                               )),
                               Expanded(flex: 2, child: TextFormField(
-                                key: ValueKey('int_${esercizio.nome}_$sIdx'),
+                                key: ValueKey('int_${esercizio.nome}_${sIdx}_$_versioneCampi'),
                                 initialValue: esercizio.modalitaIntensita == 'percentuale' ? serie.percentualeTarget : serie.rpe,
                                 keyboardType: TextInputType.number,
                                 decoration: InputDecoration(
