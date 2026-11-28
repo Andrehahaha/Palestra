@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -89,21 +90,25 @@ class LibreriaCoach {
       await _cloud.scrivi(s.id, s.toJson());
     }
     final docs = await _cloud.leggiTutte();
-    final dalCloud = <Scheda>[];
+    final dalCloud = <String, Scheda>{};
     for (final doc in docs) {
-      final haId = (doc.dati['id']?.toString() ?? '').isNotEmpty;
-      final scheda = haId ? Scheda.fromJson(doc.dati) : Scheda.arrivata(doc.dati);
+      final idDati = doc.dati['id']?.toString() ?? '';
+      // Senza id: uno ricavato dal documento, uguale anche se la migrazione
+      // si interrompe e riparte.
+      final scheda = Scheda.fromJson({...doc.dati, 'id': idDati.isNotEmpty ? idDati : 'lib_${doc.id}'});
+      final doppione = dalCloud.containsKey(scheda.id);
       if (doc.id != scheda.id) {
-        await _cloud.scrivi(scheda.id, scheda.toJson());
+        if (!doppione) await _cloud.scrivi(scheda.id, scheda.toJson());
         await _cloud.elimina(doc.id);
       }
-      dalCloud.add(scheda);
+      dalCloud.putIfAbsent(scheda.id, () => scheda);
     }
-    schede = dalCloud;
+    schede = dalCloud.values.toList();
     await _salvaLocale();
   }
 
-  /// Crea o modifica (per id). Il cloud è un tentativo: offline resta in locale.
+  /// Crea o modifica (per id). Il cloud è un tentativo in sottofondo:
+  /// offline resta in locale.
   Future<void> salva(Scheda s) async {
     final i = schede.indexWhere((e) => e.id == s.id);
     if (i >= 0) {
@@ -112,22 +117,17 @@ class LibreriaCoach {
       schede.add(s);
     }
     await _salvaLocale();
-    try {
-      await _cloud.scrivi(s.id, s.toJson());
-    } catch (e) {
-      debugPrint('LibreriaCoach.salva: cloud non raggiungibile ($e)');
-    }
+    // Senza await: offline Firestore completa solo quando torna la rete.
+    unawaited(_cloud.scrivi(s.id, s.toJson()).catchError(
+        (Object e) => debugPrint('LibreriaCoach.salva: cloud non raggiungibile ($e)')));
   }
 
   /// Toglie la scheda (per id). Il cloud è un tentativo.
   Future<void> elimina(Scheda s) async {
     schede.removeWhere((e) => e.id == s.id);
     await _salvaLocale();
-    try {
-      await _cloud.elimina(s.id);
-    } catch (e) {
-      debugPrint('LibreriaCoach.elimina: cloud non raggiungibile ($e)');
-    }
+    unawaited(_cloud.elimina(s.id).catchError(
+        (Object e) => debugPrint('LibreriaCoach.elimina: cloud non raggiungibile ($e)')));
   }
 
   /// Svuota la memoria (cambio account).

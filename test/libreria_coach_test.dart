@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,8 @@ class _CloudFinto implements LibreriaCoachCloud {
 
   final Map<String, Map<String, dynamic>> docs;
   bool offline = false;
+  bool appeso = false;
+  int eliminaFallite = 0;
 
   @override
   Future<List<DocumentoLibreria>> leggiTutte() async {
@@ -23,13 +26,19 @@ class _CloudFinto implements LibreriaCoachCloud {
 
   @override
   Future<void> scrivi(String id, Map<String, dynamic> dati) async {
+    if (appeso) return Completer<void>().future;
     if (offline) throw Exception('offline');
     docs[id] = jsonDecode(jsonEncode(dati)) as Map<String, dynamic>;
   }
 
   @override
   Future<void> elimina(String id) async {
+    if (appeso) return Completer<void>().future;
     if (offline) throw Exception('offline');
+    if (eliminaFallite > 0) {
+      eliminaFallite--;
+      throw Exception('rete caduta');
+    }
     docs.remove(id);
   }
 }
@@ -132,5 +141,36 @@ void main() {
     await lib.salva(_scheda('A'));
     lib.reimposta();
     expect(lib.schede, isEmpty);
+  });
+
+  test('cloud che non risponde (cache offline): salva ed elimina finiscono subito', () async {
+    final lib = LibreriaCoach(cloud: _CloudFinto()..appeso = true);
+    final s = _scheda('A');
+    await lib.salva(s).timeout(const Duration(seconds: 1));
+    expect(lib.schede, hasLength(1));
+    await lib.elimina(s).timeout(const Duration(seconds: 1));
+    expect(lib.schede, isEmpty);
+  });
+
+  test('sincronizza tiene una sola scheda per id (vecchio rinomina per nome)', () async {
+    final cloud = _CloudFinto({
+      'Upper': {'id': 'X', 'nome': 'Upper', 'livello': 'Base', 'esercizi': []},
+      'Upper B': {'id': 'X', 'nome': 'Upper B', 'livello': 'Base', 'esercizi': []},
+    });
+    final lib = LibreriaCoach(cloud: cloud);
+    await lib.sincronizza();
+    expect(lib.schede, hasLength(1));
+    expect(cloud.docs.keys, ['X']);
+  });
+
+  test('migrazione interrotta: la sincronizzazione dopo non crea copie', () async {
+    final cloud = _CloudFinto({
+      'Upper': {'nome': 'Upper', 'livello': 'Base', 'esercizi': []},
+    })..eliminaFallite = 1;
+    final lib = LibreriaCoach(cloud: cloud);
+    await expectLater(lib.sincronizza(), throwsException);
+    await lib.sincronizza();
+    expect(cloud.docs, hasLength(1));
+    expect(lib.schede, hasLength(1));
   });
 }
