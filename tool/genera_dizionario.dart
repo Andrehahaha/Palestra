@@ -1,3 +1,6 @@
+// Script da riga di comando (dart run tool/...): stampa sul terminale.
+// ignore_for_file: avoid_print
+
 import 'dart:convert';
 import 'dart:io';
 
