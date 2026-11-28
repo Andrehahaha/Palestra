@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/scheda.dart';
 import '../models/esercizio.dart';
 import 'crea_esercizio.dart'; 
+import '../services/recupero.dart';
 import '../services/dizionario_esercizi.dart'; // <--- 1. AGGIUNTO IL DIZIONARIO MAGICO
 
 class CreaSchedaScreen extends StatefulWidget {
@@ -145,7 +146,7 @@ class _CreaSchedaScreenState extends State<CreaSchedaScreen> {
                         child: ListTile(
                           // Usiamo il nomeVisualizzato tradotto invece di es.nome originale
                           title: Text(nomeVisualizzato, style: const TextStyle(fontWeight: FontWeight.bold)),
-                          subtitle: Text("${es.serieAttive.length} serie • ${es.recupero}s rec"),
+                          subtitle: Text("${es.serieAttive.length} serie • ${Recupero.etichetta(es.recupero)} rec"),
                           trailing: IconButton(
                             icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
                             onPressed: () => setState(() => _eserciziAggiunti.removeAt(index)),

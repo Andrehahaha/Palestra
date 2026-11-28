@@ -16,6 +16,7 @@ import 'settimana_successiva_screen.dart';
 import '../services/api_esercizi.dart';
 import '../services/sessioni_allenamento.dart';
 import '../services/programma_settimane.dart';
+import '../services/recupero.dart';
 import '../services/stretching_scheda.dart';
 import '../services/archivio_atleta.dart';
 import '../services/carichi.dart';
@@ -538,12 +539,6 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
       }
     }
     return null;
-  }
-
-  int _estraiSecondi(String recupero) {
-    String soloNumeri = recupero.replaceAll(RegExp(r'[^0-9]'), '');
-    if (soloNumeri.isEmpty) return 90; 
-    return int.parse(soloNumeri);
   }
 
   void _avviaTimerRecupero(int secondi) {
@@ -1278,7 +1273,7 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
                         );
                       }).toList(),
                     ),
-                  Text('Obiettivo: ${esercizio.ripetizioni} | Rec: ${esercizio.recupero}s', style: const TextStyle(color: Colors.grey, fontSize: 12)),
+                  Text('Obiettivo: ${esercizio.ripetizioni} | Rec: ${Recupero.etichetta(esercizio.recupero)}', style: const TextStyle(color: Colors.grey, fontSize: 12)),
                   if (esercizio.modalitaIntensita == 'rir')
                     Text(
                       'Intensita: RIR ${esercizio.rirTarget ?? '-'}',
@@ -1406,7 +1401,7 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
                                   setState(() { serie.isCompletata = !serie.isCompletata; });
                                   _scheduleBozzaSave();
                                   if (await Vibration.hasVibrator() == true) Vibration.vibrate(duration: 50, amplitude: 100);
-                                  if (serie.isCompletata) _avviaTimerRecupero(_estraiSecondi(esercizio.recupero));
+                                  if (serie.isCompletata) _avviaTimerRecupero(Recupero.secondi(esercizio.recupero));
                                 },
                               )
                             ],
