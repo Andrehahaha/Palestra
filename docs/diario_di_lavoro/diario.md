@@ -135,3 +135,22 @@ che è salvata per nome.
 
 **Fatto.** Ogni import riceve un id nuovo. Una bozza con un id diverso dalla
 scheda aperta viene ignorata.
+
+## 28 novembre 2026 — La libreria del coach e gli account
+
+La libreria del coach e le schede dell'atleta usavano la stessa chiave sul
+telefono. Cambiando account, le schede di uno potevano finire nella libreria
+cloud dell'altro. Nel cloud la libreria era salvata per nome: due schede con
+lo stesso nome si sovrascrivevano, una rinominata lasciava la vecchia.
+
+**Fatto.**
+- La libreria ha un modulo suo, `LibreriaCoach`, con una chiave sua. Le tre
+  schermate del coach passano da lì.
+- Nel cloud ogni scheda è salvata sotto il suo id. I documenti vecchi, per
+  nome, vengono spostati alla prima sincronizzazione.
+- Il telefono ricorda di quale account sono i dati. Se entra un altro
+  account, i dati locali vengono scartati e si riparte dal cloud.
+- Prima di uscire l'app prova a salvare nel cloud, per al massimo 5 secondi.
+
+Ho scelto di scartare tutto, non solo le schede: è la regola più semplice e
+nessun dato di un account resta visibile all'altro.
