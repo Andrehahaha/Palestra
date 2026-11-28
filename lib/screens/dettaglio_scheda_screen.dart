@@ -1,22 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:vibration/vibration.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
-import 'dart:convert';
 import 'dart:math'; 
 import '../models/scheda.dart';
 import '../models/allenamento.dart';
 import '../models/esercizio.dart';
-import '../models/regola_progressione.dart';
 import '../models/serie.dart';
 import 'crea_esercizio.dart';
 import 'settimana_successiva_screen.dart';
 import '../services/api_esercizi.dart';
 import '../services/sessioni_allenamento.dart';
-import '../services/programma_settimane.dart';
-import '../services/bozza_workout.dart';
+import '../services/settimane_scheda.dart';
 import '../services/recupero.dart';
 import '../services/stretching_scheda.dart';
 import '../services/archivio_atleta.dart';
@@ -38,21 +33,14 @@ class DettaglioSchedaScreen extends StatefulWidget {
 class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with WidgetsBindingObserver {
   final ArchivioAtleta _archivio = ArchivioAtleta.instance;
   List<Map<String, dynamic>> _databaseEsercizi = [];
-  Timer? _bozzaDebounce;
-  final Map<int, Map<String, dynamic>> _weekSnapshots = {};
+  late final SettimaneScheda _settimane = SettimaneScheda(widget.scheda, storico: widget.storico);
   final Set<String> _collapsedExercises = <String>{};
-  bool _compactMode = false;
-  bool _showOnlyIncomplete = false;
 
+  bool get _compactMode => _settimane.compatta;
+  set _compactMode(bool v) => _settimane.compatta = v;
+  bool get _showOnlyIncomplete => _settimane.soloIncomplete;
+  set _showOnlyIncomplete(bool v) => _settimane.soloIncomplete = v;
 
-  String get _schedaWeekHistoryKey {
-    return widget.scheda.id;
-  }
-
-  String get _legacySchedaWeekHistoryKey {
-    final n = Carichi.normalizza(widget.scheda.nome);
-    return n.replaceAll(' ', '_');
-  }
 
   String _exerciseUiKey(Esercizio esercizio, int index) => '${esercizio.nome}_$index';
 
@@ -84,7 +72,7 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
     try {
       await Future.wait([
         _caricaDatabase(),
-        _caricaBozzaWorkout(),
+        _apriSettimane(),
       ]);
 
       if (!mounted) return;
@@ -98,8 +86,7 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _bozzaDebounce?.cancel();
-    _salvaBozzaWorkout();
+    _settimane.chiudi();
     super.dispose();
   }
 
@@ -108,114 +95,38 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
     if (state == AppLifecycleState.inactive ||
         state == AppLifecycleState.paused ||
         state == AppLifecycleState.detached) {
-      _salvaBozzaWorkout();
+      _settimane.salva();
     }
   }
 
-  void _scheduleBozzaSave() {
-    _bozzaDebounce?.cancel();
-    _bozzaDebounce = Timer(const Duration(milliseconds: 500), _salvaBozzaWorkout);
-  }
+  void _scheduleBozzaSave() => _settimane.modificata();
 
-  void _snapshotCurrentWeek() {
-    _weekSnapshots[widget.scheda.settimanaCorrente] =
-        Map<String, dynamic>.from(widget.scheda.toJson());
-  }
-
-  bool _applySnapshotForWeek(int week) {
-    final raw = _weekSnapshots[week];
-    if (raw == null) return false;
-
-    final snapshot = Scheda.fromJson(Map<String, dynamic>.from(raw));
-    // Defensive fix: if stored snapshot has mismatched week metadata,
-    // force coherence with the slot key to avoid navigation lockups.
-    if (snapshot.settimanaCorrente != week) {
-      snapshot.settimanaCorrente = week;
-    }
-    setState(() {
-      widget.scheda.nome = snapshot.nome;
-      widget.scheda.livello = snapshot.livello;
-      widget.scheda.categoria = snapshot.categoria;
-      widget.scheda.continuativa = snapshot.continuativa;
-      widget.scheda.settimanaCorrente = snapshot.settimanaCorrente;
-      widget.scheda.esercizi = snapshot.esercizi;
-    });
-    return true;
+  Future<void> _apriSettimane() async {
+    await _settimane.apri();
+    if (mounted) setState(() {});
   }
 
   Future<void> _vaiSettimanaSuccessiva() async {
-    _snapshotCurrentWeek();
-    final targetWeek = widget.scheda.settimanaCorrente + 1;
-    if (kDebugMode) {
-      debugPrint('[WEEK] avanti tap: current=${widget.scheda.settimanaCorrente}, target=$targetWeek, snapshots=${_weekSnapshots.keys.toList()..sort()}');
-    }
-
-    if (_applySnapshotForWeek(targetWeek)) {
-      if (kDebugMode) {
-        debugPrint('[WEEK] ripristino snapshot target=$targetWeek riuscito');
-      }
-      _scheduleBozzaSave();
-      return;
-    }
-
-    final settimaneAtleta = {
-      for (final e in _weekSnapshots.entries) e.key: Scheda.fromJson(Map<String, dynamic>.from(e.value)).esercizi,
-    };
-    final passo = ProgrammaSettimane.decidi(
-      widget.scheda,
-      targetWeek,
-      haSnapshotAtleta: false,
-      ultimaSettimanaNormale: ProgrammaSettimane.ultimaSettimanaNormale(
-        widget.scheda,
-        settimaneAtleta,
-        corrente: widget.scheda.settimanaCorrente,
-        attuale: widget.scheda.esercizi,
-      ),
-    );
-    if (kDebugMode) {
-      debugPrint('[WEEK] passo=${passo.runtimeType} id=${widget.scheda.id} programma=${widget.scheda.programma?.keys.toList()} '
-          'w1=${widget.scheda.esercizi.map((e) => '${e.workingSet}x${e.note == null ? '' : '+nota'}').join(',')}');
-    }
-    if (passo is UsaProgramma) {
-      // Le regole di progressione restano sugli esercizi con lo stesso nome.
-      final regole = {for (final e in widget.scheda.esercizi) e.nome: e.progressione};
-      for (final e in passo.esercizi) {
-        e.progressione ??= regole[e.nome];
-      }
-      setState(() {
-        widget.scheda.esercizi = passo.esercizi;
-        widget.scheda.settimanaCorrente = targetWeek;
-      });
-      await _applicaPrSuSchedaAperta();
-      _snapshotCurrentWeek();
-      _scheduleBozzaSave();
-      return;
-    }
-    final regolePrecompilate = passo is ProgressioneGuidata ? passo.regole : const <int, RegolaProgressione>{};
-
+    final passo = await _settimane.avanti();
     if (!mounted) return;
+    if (passo is SettimanaMostrata) {
+      setState(() {});
+      if (passo.dalProgramma) await _applicaPrSuSchedaAperta();
+      return;
+    }
+    final progressione = passo as ServeProgressione;
     final aggiornata = await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => SettimanaSuccessivaScreen(
           scheda: widget.scheda,
-          regolePrecompilate: regolePrecompilate,
+          regolePrecompilate: progressione.regole,
         ),
       ),
     );
     if (aggiornata != null) {
-      if (widget.scheda.settimanaCorrente < targetWeek) {
-        widget.scheda.settimanaCorrente = targetWeek;
-      }
-      // Anche qui le tecniche della settimana vengono dal piano (es. LP dalla W2).
-      widget.scheda.esercizi =
-          ProgrammaSettimane.conTecnicheDelPiano(widget.scheda, targetWeek, widget.scheda.esercizi);
-      if (kDebugMode) {
-        debugPrint('[WEEK] ritorno da schermata progressione: current=${widget.scheda.settimanaCorrente}, target=$targetWeek');
-      }
-      setState(() {});
-      _snapshotCurrentWeek();
-      _scheduleBozzaSave();
+      _settimane.confermaProgressione(progressione.settimana);
+      if (mounted) setState(() {});
     } else {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -225,138 +136,6 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
           duration: Duration(seconds: 2),
         ),
       );
-    }
-  }
-
-  Future<void> _caricaBozzaWorkout() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await _archivio.carica();
-      final decodedStore = _archivio.weekHistory;
-      dynamic perScheda = decodedStore[_schedaWeekHistoryKey];
-      final usingLegacyKey = perScheda == null;
-      perScheda ??= decodedStore[_legacySchedaWeekHistoryKey];
-      if (perScheda is Map) {
-        _weekSnapshots.clear();
-        for (final entry in perScheda.entries) {
-          final k = int.tryParse(entry.key.toString());
-          if (k == null) continue;
-          final v = entry.value;
-          if (v is Map) {
-            _weekSnapshots[k] = Map<String, dynamic>.from(v);
-          }
-        }
-        if (kDebugMode) {
-          debugPrint('[WEEK] caricati snapshot da store: key=$_schedaWeekHistoryKey weeks=${_weekSnapshots.keys.toList()..sort()} legacyFallback=$usingLegacyKey');
-        }
-
-        if (usingLegacyKey) {
-          decodedStore[_schedaWeekHistoryKey] =
-              _weekSnapshots.map((k, v) => MapEntry(k.toString(), v));
-          decodedStore.remove(_legacySchedaWeekHistoryKey);
-          await _archivio.salvaWeekHistory();
-        }
-      }
-
-      final bozzaJson = await BozzaWorkout.leggi(prefs, id: widget.scheda.id, nome: widget.scheda.nome);
-      if (bozzaJson == null || !mounted) {
-        if (kDebugMode) {
-          debugPrint('[WEEK] nessuna bozza trovata per scheda=${widget.scheda.id}');
-        }
-        if (_weekSnapshots.isNotEmpty) {
-          final latestWeek = _weekSnapshots.keys.reduce(max);
-          if (kDebugMode) {
-            debugPrint('[WEEK] ripristino da store settimana piu recente=$latestWeek');
-          }
-          _applySnapshotForWeek(latestWeek);
-        }
-        _snapshotCurrentWeek();
-        return;
-      }
-
-      final decoded = jsonDecode(bozzaJson);
-      if (decoded is! Map<String, dynamic>) return;
-
-      final uiRaw = decoded['ui'];
-      if (uiRaw is Map) {
-        _compactMode = uiRaw['compactMode'] == true;
-        _showOnlyIncomplete = uiRaw['showOnlyIncomplete'] == true;
-      }
-
-      final historyRaw = decoded['weekHistory'];
-      if (historyRaw is Map) {
-        for (final entry in historyRaw.entries) {
-          final k = int.tryParse(entry.key.toString());
-          if (k == null) continue;
-          final v = entry.value;
-          if (v is Map) {
-            _weekSnapshots[k] = Map<String, dynamic>.from(v);
-          }
-        }
-      }
-
-      final schedaMap = decoded['scheda'];
-      if (schedaMap is! Map) return;
-
-      final bozza = Scheda.fromJson(Map<String, dynamic>.from(schedaMap));
-      setState(() {
-        widget.scheda.nome = bozza.nome;
-        widget.scheda.livello = bozza.livello;
-        widget.scheda.categoria = bozza.categoria;
-        widget.scheda.continuativa = bozza.continuativa;
-        widget.scheda.settimanaCorrente = bozza.settimanaCorrente;
-        widget.scheda.esercizi = bozza.esercizi;
-      });
-
-      if (_weekSnapshots.isNotEmpty) {
-        final latestWeek = _weekSnapshots.keys.reduce(max);
-        if (latestWeek > widget.scheda.settimanaCorrente) {
-          if (kDebugMode) {
-            debugPrint('[WEEK] bozza piu vecchia di store: bozza=${widget.scheda.settimanaCorrente}, storeLatest=$latestWeek');
-          }
-          _applySnapshotForWeek(latestWeek);
-        }
-      }
-
-      _snapshotCurrentWeek();
-    } catch (e) {
-      debugPrint('Errore caricamento bozza workout: $e');
-    }
-  }
-
-  Future<void> _salvaBozzaWorkout() async {
-    try {
-      _snapshotCurrentWeek();
-      final prefs = await SharedPreferences.getInstance();
-
-      _archivio.weekHistory[_schedaWeekHistoryKey] =
-          _weekSnapshots.map((k, v) => MapEntry(k.toString(), v));
-      await _archivio.salvaWeekHistory();
-
-      await BozzaWorkout.salva(
-        prefs,
-        id: widget.scheda.id,
-        json: jsonEncode({
-          'scheda': widget.scheda.toJson(),
-          'weekHistory': _weekSnapshots.map((k, v) => MapEntry(k.toString(), v)),
-          'ui': {
-            'compactMode': _compactMode,
-            'showOnlyIncomplete': _showOnlyIncomplete,
-          },
-          'savedAt': DateTime.now().toIso8601String(),
-        }),
-      );
-    } catch (e) {
-      debugPrint('Errore salvataggio bozza workout: $e');
-    }
-  }
-
-  Future<void> _pulisciBozzaWorkout() async {
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await BozzaWorkout.elimina(prefs, id: widget.scheda.id, nome: widget.scheda.nome);
-    } catch (e) {
-      debugPrint('Errore pulizia bozza workout: $e');
     }
   }
 
@@ -487,7 +266,7 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
       await SessioniAllenamento.instance.completa(widget.scheda, note: noteFineAllenamento);
 
       if (!mounted) return;
-      await _pulisciBozzaWorkout();
+      await _settimane.termina();
       if (!mounted) return;
       Navigator.pop(context); 
       Navigator.pop(context, true); 
@@ -508,29 +287,6 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
     }
   }
 
-
-  Map<String, String>? _getDatiPrecedenti(String nomeEs, int indiceSerie) {
-    String nomeTargetIta = Carichi.traduci(nomeEs).toLowerCase().trim();
-    final storicoRecentePrima = List<Allenamento>.from(widget.storico)
-      ..sort((a, b) => b.data.compareTo(a.data));
-
-    for (var allenamento in storicoRecentePrima) {
-      for (var es in allenamento.scheda.esercizi) {
-        String nomeStoricoIta = Carichi.traduci(es.nome).toLowerCase().trim();
-        if (nomeTargetIta == nomeStoricoIta && es.serieAttive.length > indiceSerie) {
-          var seriePrecedente = es.serieAttive[indiceSerie];
-          if (seriePrecedente.peso.isNotEmpty || seriePrecedente.ripetizioniFatte.isNotEmpty) {
-            return {
-              'peso': seriePrecedente.peso,
-              'reps': seriePrecedente.ripetizioniFatte,
-              'rpe': seriePrecedente.rpe,
-            };
-          }
-        }
-      }
-    }
-    return null;
-  }
 
   void _avviaTimerRecupero(int secondi) {
     showModalBottomSheet(
@@ -748,9 +504,8 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
       return;
     }
 
-    _snapshotCurrentWeek();
-    final targetWeek = widget.scheda.settimanaCorrente - 1;
-    final restored = _applySnapshotForWeek(targetWeek);
+    final restored = _settimane.indietro();
+    setState(() {});
     if (!restored) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -764,31 +519,10 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
     _scheduleBozzaSave();
   }
 
-  Future<void> _sincronizzaWeekHistorySuCloud() => _archivio.salvaWeekHistory(cloud: true);
-
   Future<void> _eliminaSettimana(int week) async {
-    _snapshotCurrentWeek();
-    if (!_weekSnapshots.containsKey(week)) return;
-
-    setState(() {
-      _weekSnapshots.remove(week);
-    });
-
-    if (_weekSnapshots.isEmpty) {
-      // Keep at least current live state as week 1 baseline.
-      setState(() {
-        widget.scheda.settimanaCorrente = 1;
-      });
-      _snapshotCurrentWeek();
-    } else if (widget.scheda.settimanaCorrente == week) {
-      final sorted = _weekSnapshots.keys.toList()..sort();
-      final prevCandidates = sorted.where((k) => k < week).toList();
-      final target = prevCandidates.isNotEmpty ? prevCandidates.last : sorted.first;
-      _applySnapshotForWeek(target);
-    }
-
-    await _salvaBozzaWorkout();
-    await _sincronizzaWeekHistorySuCloud();
+    if (!_settimane.settimane.contains(week)) return;
+    await _settimane.elimina(week);
+    if (mounted) setState(() {});
 
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -800,8 +534,7 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
   }
 
   Future<void> _apriGestioneSettimane() async {
-    _snapshotCurrentWeek();
-    final weeks = _weekSnapshots.keys.toList()..sort();
+    final weeks = _settimane.settimane;
 
     if (weeks.isEmpty) {
       if (!mounted) return;
@@ -1318,7 +1051,7 @@ class _DettaglioSchedaScreenState extends State<DettaglioSchedaScreen> with Widg
                   ...esercizio.serieAttive.asMap().entries.map((entry) {
                     int sIdx = entry.key;
                     Serie serie = entry.value;
-                    final prev = _getDatiPrecedenti(esercizio.nome, sIdx);
+                    final prev = _settimane.precedente(esercizio.nome, sIdx);
                     final expectedKg = Carichi.kgAttesoSerie(esercizio, serie);
                     final expectedPerc = Carichi.parsePercentuale(serie.percentualeTarget) ?? esercizio.percentualeMassimale;
                     return Container(

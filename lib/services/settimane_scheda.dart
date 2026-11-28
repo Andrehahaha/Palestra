@@ -20,7 +20,10 @@ sealed class PassoAvanti {
 
 /// La settimana dopo è già sulla scheda (era salvata o è nel programma).
 class SettimanaMostrata extends PassoAvanti {
-  const SettimanaMostrata();
+  const SettimanaMostrata({this.dalProgramma = false});
+
+  /// `true` se è appena stata presa dal programma (non da una salvata).
+  final bool dalProgramma;
 }
 
 /// La settimana dopo va costruita con la schermata della progressione;
@@ -147,7 +150,7 @@ class SettimaneScheda {
       scheda.settimanaCorrente = target;
       _fotografa();
       modificata();
-      return const SettimanaMostrata();
+      return const SettimanaMostrata(dalProgramma: true);
     }
     return ServeProgressione(
       target,

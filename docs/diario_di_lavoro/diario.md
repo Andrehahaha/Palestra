@@ -154,3 +154,18 @@ lo stesso nome si sovrascrivevano, una rinominata lasciava la vecchia.
 
 Ho scelto di scartare tutto, non solo le schede: è la regola più semplice e
 nessun dato di un account resta visibile all'altro.
+
+## 28 novembre 2026 — Le settimane della scheda in un modulo
+
+La logica delle settimane (quale mostrare, settimane salvate, bozza, valori
+della volta scorsa) stava dentro la schermata della scheda, senza test. È lì
+che erano nati gli ultimi bug.
+
+**Fatto.** Un modulo, `SettimaneScheda`, con i suoi test: apertura, avanti,
+indietro, eliminazione di una settimana, salvataggio ritardato, fine
+allenamento. La schermata tiene solo i bottoni, i dialoghi e i messaggi.
+
+**Corretto.** Dopo "Termina allenamento" la chiusura della schermata
+riscriveva la bozza appena cancellata: all'apertura successiva l'allenamento
+finito tornava come se fosse in corso. Ora, finito l'allenamento, il modulo
+non salva più la bozza.
