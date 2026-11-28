@@ -97,6 +97,7 @@ REGOLE PER LE TECNICHE:
 - Un'indicazione vale solo per l'esercizio sotto cui è scritta, in quel giorno: lo stesso esercizio in un altro giorno può non averla. Non spostarla su un altro esercizio.
 - In "esercizi" (settimana 1) metti le tecniche del ciclo 1 anche se la tabella della progressione dice che la settimana 1 non ne usa: quali tecniche valgono in ogni settimana lo indica il "calendario".
 - Se una tecnica vale solo da un certo ciclo (es. "drop set (dal ciclo 2)", "LP nel ciclo 1, rest-pause dal ciclo 2"), in "esercizi" metti solo quella del ciclo 1 (o nessuna); quella del ciclo nuovo va nella prima settimana di quel ciclo in "programma".
+- Nelle settimane in "programma" ogni esercizio tiene le stesse tecniche della settimana 1, salvo quelle che il documento cambia per quel ciclo su quell'esercizio. Non aggiungere LP o altre tecniche a esercizi che nel documento non le hanno.
 - Pause e tempi di esecuzione ("fermo di 1'' in basso", "discesa di 3''") vanno in "note", non in "tecniche".
 
 REGOLE PER LE RIPETIZIONI:
@@ -132,6 +133,7 @@ PROGRAMMAZIONE SU PIÙ SETTIMANE:
 - In "esercizi" metti la settimana 1.
 - In "programma" metti SOLO le settimane scritte esplicitamente nel documento e diverse dalla precedente, con la LISTA COMPLETA degli esercizi del giorno (anche quelli che non cambiano): chiave = numero della settimana come stringa ("2", "3", ...).
 - Indicazioni come "dal ciclo 2" (es. "5 serie dal ciclo 2", "drop set dal ciclo 2") valgono dalla PRIMA SETTIMANA DI QUEL CICLO secondo la tabella della progressione (es. ciclo 2 = settimana 6): metti lì la settimana in "programma", non nelle settimane del ciclo 1.
+- Un'indicazione già messa in una settimana di "programma" (es. "+1 serie dal ciclo 2" -> 5 serie nella settimana 6) non metterla anche in "progressione".
 - Se un intervallo dice "settimane 1-3" e poi cambia dalla successiva, metti solo la settimana in cui cambia: quelle non scritte ripetono la precedente.
 - Se c'è una sola settimana, "programma" è {}.
 

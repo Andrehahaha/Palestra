@@ -160,6 +160,8 @@ test('analyze: tecniche negli esercizi, filtro per settimana nel calendario', ()
   assert.match(p, /"tecniche": \["LP"\]/);
   assert.match(p, /solo per l'esercizio sotto cui è scritta/i);
   assert.match(p, /per braccio/i);
+  assert.match(p, /stesse tecniche della settimana 1/i);
+  assert.match(p, /non metterla anche in "progressione"/i);
 });
 
 test('analyze: la categoria è il titolo del programma', () => {
