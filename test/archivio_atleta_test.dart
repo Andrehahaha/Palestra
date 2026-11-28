@@ -211,6 +211,22 @@ void main() {
       expect(await a.prLocali(), {'Stacco da Terra': 150.0});
     });
   });
+
+  test('reimposta svuota la memoria e fa rileggere', () async {
+    SharedPreferences.setMockInitialValues(_localeConSchede(['Locale'], t1));
+    final a = ArchivioAtleta(cloud: FakeCloud()..offline = true, orologio: () => t1);
+    await a.carica();
+    expect(a.schede, hasLength(1));
+    a.reimposta();
+    expect(a.schede, isEmpty);
+    expect(a.storico, isEmpty);
+    expect(a.weekHistory, isEmpty);
+    expect(a.tipoDolore, isNull);
+    expect(a.zonaStretching, 'Lombare');
+    expect(a.caricato, isFalse);
+    await a.carica();
+    expect(a.schede.map((s) => s.nome), ['Locale']);
+  });
 }
 
 class _CountingCloud extends FakeCloud {

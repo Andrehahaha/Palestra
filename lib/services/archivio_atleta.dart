@@ -142,6 +142,18 @@ class ArchivioAtleta extends ChangeNotifier {
     return _inCaricamento ??= _carica().whenComplete(() => _inCaricamento = null);
   }
 
+  /// Svuota la memoria (cambio account): la prossima [carica] rilegge.
+  void reimposta() {
+    schede = [];
+    storico = [];
+    cartelleVuote = [];
+    zonaStretching = 'Lombare';
+    tipoDolore = null;
+    weekHistory = {};
+    _caricato = false;
+    notifyListeners();
+  }
+
   Future<void> _carica() async {
     final prefs = await SharedPreferences.getInstance();
     schede = _decodificaLista(prefs.getString(_kSchede), Scheda.fromJson);
