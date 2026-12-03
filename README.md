@@ -1,167 +1,74 @@
-# Tiger 🐯
-Applicazione **Flutter** per la gestione completa dell’allenamento **atleta/coach**: programmazione, esecuzione, progressione, storico e supporto AI — con approccio **local‑first** e sincronizzazione cloud.
+# Tiger
 
-> ⚠️ **Project Status: Proof of Concept (PoC) / Rapid Prototyping**  
-> Questo progetto è nato come PoC per testare l'integrazione di LLM (Gemini) all'interno di un'architettura mobile Flutter, gestendo la sincronizzazione locale/cloud (Firebase) e proxy sicuri. Il codice è orientato alla prototipazione rapida per validare l'idea e le funzionalità core.
+**English** | [Italiano](README.it.md)
 
-## Perché Tiger
-- **Ruoli separati** atleta/coach con flussi dedicati
-- **Local‑first**: l’app resta utilizzabile offline e sincronizza quando torna la connessione
-- Programmazione avanzata: **RIR** e **% su 1RM**, tecniche speciali, progressioni
-- **PR Mode** per Big 3 (panca/squat/stacco) con warmup e tentativi
-- Modulo **dolore/recupero** con linee guida operative (informativo)
-- AI integrata in modo **sicuro**: la chiave **Gemini** non è mai nel client
+Flutter app for planning and logging gym workouts, built around the athlete/coach relationship. It works offline and syncs with Firebase when a connection is available. It also uses Gemini, through a small proxy, to import training plans from photos and PDFs.
 
----
+> This is a prototype. I started it mainly to see how far I could push an LLM integration inside a Flutter app with local/cloud sync, so some parts are still rough.
 
-## Funzionalità
+## Features
 
-### Atleta
-- Home con KPI, ultimo allenamento e **Personal Records**
-- Gestione schede per **cartelle/categorie** (drag & drop)
-- Esecuzione scheda con tracking serie (**kg, reps, RPE o %**)
-- **Storico allenamenti** con note e dettaglio serie
-- **Progressione settimana successiva** con ricalcolo carichi
-- **PR Mode** Big 3 con progressione warmup
-- Profilo con calendario/grafici e gestione esercizi custom
-- Backup completo **JSON** locale + import da file
+**Athlete**
+- Training plans organised in folders (drag & drop)
+- Set logging with kg, reps and RPE, RIR or % of 1RM
+- Workout history with notes, plus a "next week" screen that recalculates the loads
+- PR mode for squat, bench and deadlift, with warm-up sets and attempts
+- Profile with calendar, charts, body measurements and custom exercises
+- Full JSON backup and import
 
-### Coach
-- Dashboard coach + **libreria schede master**
-- Collegamento atleti **tramite email**
-- Invio schede all’atleta via **Firestore**
-- Consultazione log atleta con dettaglio sessioni e feedback
+**Coach**
+- Dashboard and a library of template plans
+- Athletes linked by email
+- Plans sent to the athlete through Firestore, with access to their logs and feedback
 
-### AI (Gemini via proxy)
-- Import schede da **foto** tramite endpoint proxy
-- Import schede da **PDF** con estrazione programmazione **week/sedute**
-- Review di una cartella allenamenti con **analisi testuale AI**
-- Normalizzazione nomi esercizi + fallback dizionario EN→IT
+**AI**
+- Import a plan from a photo or a PDF, including the week/session structure
+- Written review of a folder of workouts
+- Exercise name normalisation, with an EN to IT dictionary as fallback
 
-### Dolore e recupero (informativo)
-- Selezione zona dolore condivisa tra schermate
-- Profili dolore + linee guida operative
-- Mini‑test euristico con confidenza
-- Persistenza **locale + cloud**
+**Pain and recovery**
+- Choose the area that hurts and get general guidelines. This is informational only and not medical advice.
 
----
+## Tech stack
 
-## Stack
-- Flutter 3 / Dart 3
-- Firebase Auth
-- Cloud Firestore
-- Shared Preferences (cache/stato locale)
-- HTTP client verso AI proxy
-- Share / PDF / FilePicker / ImagePicker
+- Flutter / Dart (SDK 3.11+)
+- Firebase Auth, Cloud Firestore
+- SharedPreferences for local data
+- fl_chart, pdf, file_picker, image_picker, share_plus
+- AI proxy: Cloudflare Worker or Firebase Functions (Node.js), calling Gemini
 
-Struttura logica:
-- `lib/screens` – UI e flussi
-- `lib/models` – dominio (Scheda, Esercizio, Serie, Allenamento)
-- `lib/services` – logiche: carichi, AI, sync progress
+## Project structure
 
----
+```
+lib/
+  models/          Scheda, Esercizio, Serie, Allenamento, ...
+  screens/         auth, home, training, coach, profile, wellness
+  services/        AI client, load calculations, progress sync
+ai-proxy-worker/   AI proxy as a Cloudflare Worker
+functions/         same proxy as Firebase Functions
+test/
+```
 
-## Persistenza e sincronizzazione
+## How the AI part works
 
-### Locale
-- `schede_salvate`
-- `storico_salvato`
-- `personal_records`
-- app state (es. zona dolore)
-
-### Cloud (Firestore)
-Esempi (in base alla configurazione del progetto):
-- `users/{uid}`
-- `schede_assegnate`
-- `coaches/{coachId}/athletes/{athleteId}/progress/{yyyyMMdd}`
-- `coaches/{coachId}/athletes/{athleteId}/stats/current`
-
-Sincronizzazioni principali:
-- pull schede assegnate dal coach → atleta
-- push storico / PR / app state → cloud
-- merge progressi atleta su schema coaches/athletes
-
----
-
-## Diagrammi (architettura)
-
-### Coach ↔ Atleta (Auth + Firestore sync)
+The Gemini key is never shipped in the app. The app sends its Firebase ID token to the proxy, the proxy verifies it and then calls Gemini with a key stored as a server-side secret.
 
 ```mermaid
 sequenceDiagram
-  autonumber
-  participant A as App (Atleta)
-  participant C as App (Coach)
-  participant FA as Firebase Auth
-  participant FS as Cloud Firestore
-
-  C->>FA: Login (Coach)
-  A->>FA: Login (Atleta)
-
-  C->>FS: Crea invito/collegamento (email atleta)
-  FS-->>A: Notifica/pull collegamento (query su inviti/associazioni)
-
-  C->>FS: Pubblica scheda assegnata (schede_assegnate)
-  A->>FS: Pull schede assegnate
-  A->>A: Esegue allenamento (offline OK)
-
-  A->>FS: Push storico/PR/app-state (quando online)
-  C->>FS: Legge log/feedback atleta
+  participant App
+  participant Proxy
+  participant Gemini
+  App->>Proxy: POST /analyzeWorkoutPhoto (Bearer Firebase ID token)
+  Proxy->>Proxy: verify token
+  Proxy->>Gemini: request with GEMINI_API_KEY
+  Gemini-->>Proxy: response
+  Proxy-->>App: JSON
 ```
 
-### AI (Gemini) via Proxy sicuro (Cloudflare o Functions)
+Both proxy versions expose the same endpoints: `analyzeWorkoutPhoto`, `analyzeWorkoutPdf` and `reviewWorkoutFolder`.
 
-```mermaid
-sequenceDiagram
-  autonumber
-  participant App as Flutter App
-  participant Auth as Firebase Auth
-  participant Proxy as AI Proxy (CF Worker / Firebase Functions)
-  participant Gemini as Gemini API
+**Cloudflare Worker** (the one the app uses by default). Set `FIREBASE_PROJECT_ID` in `wrangler.toml` first.
 
-  App->>Auth: Ottiene Firebase ID Token
-  App->>Proxy: POST /reviewWorkoutFolder (Authorization: Bearer <ID token>)
-  Proxy->>Proxy: Verifica token + rate limit + CORS
-  Proxy->>Gemini: Chiamata a Gemini (usa GEMINI_API_KEY server-side)
-  Gemini-->>Proxy: Risposta AI
-  Proxy-->>App: JSON con output AI (nessuna key esposta)
-```
-
----
-
-## Sicurezza & segreti (importante)
-**Regola principale: nessuna API key sensibile nel client.**
-
-- `GEMINI_API_KEY`:
-  - **solo lato server/proxy**
-  - **mai hardcodata** nell’app Flutter
-- L’app chiama `AI_PROXY_BASE_URL` (proxy), che a sua volta chiama Gemini.
-
-Configurazione runtime via `--dart-define`:
-- `AI_PROXY_BASE_URL`
-- `FIREBASE_KEY_ANDROID`
-- `FIREBASE_KEY_IOS`
-- `FIREBASE_KEY_WEB`
-
----
-
-## AI Proxy: opzioni supportate
-
-### Opzione A — Firebase Functions (richiede Blaze)
-```bash
-cd functions
-npm install
-cd ..
-firebase functions:secrets:set GEMINI_API_KEY
-firebase deploy --only functions
-```
-
-Endpoint (esempi):
-- `POST {AI_PROXY_BASE_URL}/analyzeWorkoutPhoto`
-- `POST {AI_PROXY_BASE_URL}/analyzeWorkoutPdf`
-- `POST {AI_PROXY_BASE_URL}/reviewWorkoutFolder`
-
-### Opzione B — Cloudflare Worker (alternativa)
 ```bash
 cd ai-proxy-worker
 npm install
@@ -170,71 +77,67 @@ npx wrangler secret put GEMINI_API_KEY
 npx wrangler deploy
 ```
 
-> Consigliato aggiungere validazione richieste (token Firebase), rate limiting e CORS sul proxy.
+**Firebase Functions** (requires the Blaze plan, deployed to `europe-west1`):
 
----
+```bash
+cd functions
+npm install
+firebase functions:secrets:set GEMINI_API_KEY
+firebase deploy --only functions
+```
 
-## Setup sviluppo
+## Getting started
 
-Prerequisiti:
-- Flutter SDK
-- Progetto Firebase configurato
-- Android Studio e/o Xcode
+You need the Flutter SDK, a Firebase project with Authentication and Firestore enabled, and Android Studio and/or Xcode.
 
-Installazione:
 ```bash
 flutter pub get
-flutter run
+flutter run --dart-define=AI_PROXY_BASE_URL=https://<your-proxy>
 ```
 
-Esempio build release (Android):
+The app is configured for my Firebase project. To use your own, regenerate `lib/firebase_options.dart` with `flutterfire configure` or pass your keys with `--dart-define`.
+
+Build-time variables:
+
+| Variable | Description |
+| --- | --- |
+| `AI_PROXY_BASE_URL` | Base URL of the AI proxy |
+| `AI_PROXY_FALLBACK_BASE_URL` | Optional second proxy, used if the first one fails |
+| `FIREBASE_KEY_ANDROID`, `FIREBASE_KEY_IOS`, `FIREBASE_KEY_WEB` | Firebase API keys |
+
+Android release build:
+
 ```bash
 flutter build appbundle \
-  --dart-define=AI_PROXY_BASE_URL=https://<your-proxy-base-url> \
-  --dart-define=FIREBASE_KEY_ANDROID=<key> \
-  --dart-define=FIREBASE_KEY_IOS=<key> \
-  --dart-define=FIREBASE_KEY_WEB=<key>
+  --dart-define=AI_PROXY_BASE_URL=https://<your-proxy> \
+  --dart-define=FIREBASE_KEY_ANDROID=<key>
 ```
 
-### Firma Android
-1. Crea un keystore release
-2. Copia `android/key.properties.example` → `android/key.properties`
-3. Valorizza `storeFile`, `storePassword`, `keyAlias`, `keyPassword`
+For signing, copy `android/key.properties.example` to `android/key.properties` and fill in `storeFile`, `storePassword`, `keyAlias` and `keyPassword`.
 
----
+Firestore and Storage rules are in `firestore.rules` and `storage.rules`:
 
-## Regole Firebase
-File:
-- `firestore.rules`
-- `storage.rules`
-
-Deploy:
 ```bash
 firebase deploy --only firestore:rules,storage
 ```
 
----
+## Data
 
-## Test
-Esecuzione:
+Plans, history, personal records and app state are stored locally first. When the user is logged in they are synced to Firestore, mainly under `users/{uid}`, `schede_assegnate` and `coaches/{coachId}/athletes/{athleteId}/...` (daily progress and current stats).
+
+## Tests
+
 ```bash
 flutter test
 ```
 
-Focus test (esempi):
-- import AI Big 3
-- progressione settimana successiva
-- compatibilità legacy
-- ordinamento storico
+The tests cover AI import of Big 3 plans and PDF programs, next-week progression, defaults for older saved plans and history ordering.
 
----
+## Known limitations
 
-## Limiti noti / note
-- La qualità dell’import da foto dipende dalla leggibilità dell’input.
-- Il modulo dolore è **informativo** e non sostituisce una valutazione medica.
-- Le chiavi AI devono restare esclusivamente lato server.
+- Photo import depends a lot on how readable the picture is.
+- The pain module gives general information and does not replace a medical opinion.
 
----
+## License
 
-## Licenza
-Questo progetto è distribuito con licenza MIT. Vedi il file `LICENSE` per i dettagli.
+MIT, see [LICENSE](LICENSE).
